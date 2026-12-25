@@ -1,0 +1,6 @@
+{
+  "name": "DisasterLink",
+  "description": "Offline-first disaster-resilient application for emergency SOS, location sharing, simulated offline QR payments, and community hardware charging coordination. Stay Connected. Stay Safe. Stay Alive.",
+  "requestFramePermissions": ["geolocation", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

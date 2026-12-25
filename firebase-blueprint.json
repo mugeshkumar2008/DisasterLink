@@ -1,0 +1,498 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private owner-only DisasterLink user identity and wallet settings. Contains PII (email, phone) isolated to the owning Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "DisasterLink local identity ID (e.g. DL-1001-ANANYA)."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "User full name."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "User email address (PII)."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 32,
+          "description": "Emergency contact phone number (PII)."
+        },
+        "communityRole": {
+          "type": "string",
+          "enum": ["Civilian", "Medic", "Responder"],
+          "description": "Display-only community designation; grants zero database privileges."
+        },
+        "balance": {
+          "type": "number",
+          "description": "Simulated disaster relief wallet balance (0 to 1000000)."
+        },
+        "offlineTxLimit": {
+          "type": "number",
+          "description": "Maximum single offline transaction amount."
+        },
+        "dailyOfflineLimit": {
+          "type": "number",
+          "description": "Maximum daily offline spend."
+        },
+        "dailyOfflineSpent": {
+          "type": "number",
+          "description": "Current daily offline spend."
+        },
+        "isChargingProvider": {
+          "type": "boolean",
+          "description": "Whether the user offers physical hardware charging."
+        },
+        "shareBatteryLevel": {
+          "type": "boolean",
+          "description": "Whether the user voluntarily shares battery level."
+        },
+        "chargingStatus": {
+          "type": "string",
+          "enum": ["available", "busy", "offline"],
+          "description": "Current charging host availability."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "ownerUid",
+        "userId",
+        "displayName",
+        "email",
+        "phone",
+        "communityRole",
+        "balance",
+        "offlineTxLimit",
+        "dailyOfflineLimit",
+        "dailyOfflineSpent",
+        "isChargingProvider",
+        "shareBatteryLevel",
+        "chargingStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OfflineTransactionRecord": {
+      "title": "OfflineTransactionRecord",
+      "description": "Tamper-evident backup of a cryptographically signed simulated offline relief payment.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "txId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nonce": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "receiverId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "receiverName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "amount": {
+          "type": "number"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "txTimestamp": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "signature": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "payloadHash": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["offline_qr", "mesh_relay", "online"]
+        },
+        "syncStatus": {
+          "type": "string",
+          "enum": ["pending", "relayed", "synced", "conflict_resolved"]
+        },
+        "isSimulated": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerUid",
+        "txId",
+        "nonce",
+        "senderId",
+        "senderName",
+        "receiverId",
+        "receiverName",
+        "amount",
+        "note",
+        "txTimestamp",
+        "signature",
+        "payloadHash",
+        "channel",
+        "syncStatus",
+        "isSimulated",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChargingRequestRecord": {
+      "title": "ChargingRequestRecord",
+      "description": "User-owned request coordinating physical hardware charging assistance.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "requesterBatteryPercent": {
+          "type": "number"
+        },
+        "providerId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "providerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "connectorNeeded": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "urgencyNote": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "distanceMeters": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "rejected", "completed"]
+        },
+        "reqTimestamp": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "syncStatus": {
+          "type": "string",
+          "enum": ["pending", "relayed", "synced", "conflict_resolved"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerUid",
+        "requestId",
+        "requesterId",
+        "requesterName",
+        "requesterBatteryPercent",
+        "providerId",
+        "providerName",
+        "connectorNeeded",
+        "urgencyNote",
+        "distanceMeters",
+        "status",
+        "reqTimestamp",
+        "syncStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SOSAlertBeacon": {
+      "title": "SOSAlertBeacon",
+      "description": "Emergency SOS or safe-status beacon shared for rescue coordination (no email/phone PII).",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "msgId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "enum": ["medical", "trapped", "food_water", "rescue", "safe"]
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "hasCoordinates": {
+          "type": "boolean"
+        },
+        "gpsSource": {
+          "type": "string",
+          "enum": ["device_gps", "simulated_gps", "unavailable"]
+        },
+        "msgTimestamp": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "signature": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "transport": {
+          "type": "string",
+          "enum": ["local_queue", "ble_sim", "wifi_direct_sim", "cloud_internet"]
+        },
+        "relayHops": {
+          "type": "number"
+        },
+        "relayedBy": {
+          "type": "array",
+          "description": "Bounded list (max 10) of relay peer IDs."
+        },
+        "isSharedBeacon": {
+          "type": "boolean",
+          "description": "Controls visibility to other signed-in rescue participants."
+        },
+        "syncStatus": {
+          "type": "string",
+          "enum": ["pending", "relayed", "synced", "conflict_resolved"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerUid",
+        "msgId",
+        "userId",
+        "userName",
+        "category",
+        "details",
+        "latitude",
+        "longitude",
+        "hasCoordinates",
+        "gpsSource",
+        "msgTimestamp",
+        "signature",
+        "transport",
+        "relayHops",
+        "relayedBy",
+        "isSharedBeacon",
+        "syncStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChargingProviderListing": {
+      "title": "ChargingProviderListing",
+      "description": "Public-to-signed-in community hardware charging host listing (no email/phone PII).",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "providerId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "providerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "batteryPercent": {
+          "type": "number"
+        },
+        "shareBattery": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["available", "busy", "offline"]
+        },
+        "connectors": {
+          "type": "array",
+          "description": "Bounded list (max 6) of supported physical charging connectors."
+        },
+        "locationLabel": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerUid",
+        "providerId",
+        "providerName",
+        "batteryPercent",
+        "shareBattery",
+        "status",
+        "connectors",
+        "locationLabel",
+        "latitude",
+        "longitude",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only DisasterLink user identity and wallet settings containing PII (email, phone)."
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/OfflineTransactionRecord" },
+      "description": "Owner-only offline payment ledger backups gated by parent user profile existence."
+    },
+    "/users/{userId}/chargingRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/ChargingRequestRecord" },
+      "description": "Owner-only physical charging assistance requests gated by parent user profile existence."
+    },
+    "/sosAlerts/{msgId}": {
+      "schema": { "$ref": "#/entities/SOSAlertBeacon" },
+      "description": "Signed-in rescue coordination SOS beacons (no PII)."
+    },
+    "/chargingProviders/{providerId}": {
+      "schema": { "$ref": "#/entities/ChargingProviderListing" },
+      "description": "Community physical hardware charging host directory (no PII)."
+    }
+  }
+}

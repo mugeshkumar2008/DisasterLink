@@ -1,0 +1,428 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Primitives ----------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidDlId(val) {
+      return val is string && val.size() >= 3 && val.size() <= 64 && val.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRecordId(val) {
+      return val is string && val.size() >= 3 && val.size() <= 80 && val.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSyncStatus(val) {
+      return val is string && val in ['pending', 'relayed', 'synced', 'conflict_resolved'];
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    // Note: Validation helpers NEVER reference existing() or diff() so they work on both create and update.
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerUid', 'userId', 'displayName', 'email', 'phone',
+          'communityRole', 'balance', 'offlineTxLimit', 'dailyOfflineLimit',
+          'dailyOfflineSpent', 'isChargingProvider', 'shareBatteryLevel',
+          'chargingStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'userId', 'displayName', 'email', 'phone',
+          'communityRole', 'balance', 'offlineTxLimit', 'dailyOfflineLimit',
+          'dailyOfflineSpent', 'isChargingProvider', 'shareBatteryLevel',
+          'chargingStatus', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid
+        && data.ownerUid == userId
+        && isValidDlId(data.userId)
+        && isValidString(data.displayName, 2, 80)
+        && isValidString(data.email, 0, 120)
+        && isValidString(data.phone, 5, 32)
+        && data.communityRole is string
+        && data.communityRole in ['Civilian', 'Medic', 'Responder']
+        && data.balance is number && data.balance >= 0 && data.balance <= 1000000
+        && data.offlineTxLimit is number && data.offlineTxLimit >= 1 && data.offlineTxLimit <= 50000
+        && data.dailyOfflineLimit is number && data.dailyOfflineLimit >= 1 && data.dailyOfflineLimit <= 200000
+        && data.offlineTxLimit <= data.dailyOfflineLimit
+        && data.dailyOfflineSpent is number && data.dailyOfflineSpent >= 0 && data.dailyOfflineSpent <= data.dailyOfflineLimit
+        && data.isChargingProvider is bool
+        && data.shareBatteryLevel is bool
+        && data.chargingStatus is string
+        && data.chargingStatus in ['available', 'busy', 'offline']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOfflineTransaction(data, userId, txId) {
+      return data.keys().hasAll([
+          'ownerUid', 'txId', 'nonce', 'senderId', 'senderName',
+          'receiverId', 'receiverName', 'amount', 'note', 'txTimestamp',
+          'signature', 'payloadHash', 'channel', 'syncStatus',
+          'isSimulated', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'txId', 'nonce', 'senderId', 'senderName',
+          'receiverId', 'receiverName', 'amount', 'note', 'txTimestamp',
+          'signature', 'payloadHash', 'channel', 'syncStatus',
+          'isSimulated', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid
+        && data.ownerUid == userId
+        && isValidRecordId(data.txId)
+        && data.txId == txId
+        && isValidRecordId(data.nonce)
+        && isValidDlId(data.senderId)
+        && isValidString(data.senderName, 1, 80)
+        && isValidDlId(data.receiverId)
+        && isValidString(data.receiverName, 1, 80)
+        && data.amount is number && data.amount > 0 && data.amount <= 100000
+        && isValidString(data.note, 0, 240)
+        && isValidString(data.txTimestamp, 1, 64)
+        && isValidString(data.signature, 1, 512)
+        && isValidString(data.payloadHash, 1, 128)
+        && data.channel is string && data.channel in ['offline_qr', 'mesh_relay', 'online']
+        && isValidSyncStatus(data.syncStatus)
+        && data.isSimulated is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChargingRequest(data, userId, requestId) {
+      return data.keys().hasAll([
+          'ownerUid', 'requestId', 'requesterId', 'requesterName',
+          'requesterBatteryPercent', 'providerId', 'providerName',
+          'connectorNeeded', 'urgencyNote', 'distanceMeters',
+          'status', 'reqTimestamp', 'syncStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'requestId', 'requesterId', 'requesterName',
+          'requesterBatteryPercent', 'providerId', 'providerName',
+          'connectorNeeded', 'urgencyNote', 'distanceMeters',
+          'status', 'reqTimestamp', 'syncStatus', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid
+        && data.ownerUid == userId
+        && isValidRecordId(data.requestId)
+        && data.requestId == requestId
+        && isValidDlId(data.requesterId)
+        && isValidString(data.requesterName, 1, 80)
+        && data.requesterBatteryPercent is number
+        && data.requesterBatteryPercent >= 0 && data.requesterBatteryPercent <= 100
+        && isValidDlId(data.providerId)
+        && isValidString(data.providerName, 1, 80)
+        && isValidString(data.connectorNeeded, 1, 48)
+        && isValidString(data.urgencyNote, 0, 240)
+        && data.distanceMeters is number && data.distanceMeters >= 0 && data.distanceMeters <= 100000
+        && data.status is string && data.status in ['pending', 'accepted', 'rejected', 'completed']
+        && isValidString(data.reqTimestamp, 1, 64)
+        && isValidSyncStatus(data.syncStatus)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSosAlert(data, msgId) {
+      return data.keys().hasAll([
+          'ownerUid', 'msgId', 'userId', 'userName', 'category',
+          'details', 'latitude', 'longitude', 'hasCoordinates', 'gpsSource',
+          'msgTimestamp', 'signature', 'transport', 'relayHops',
+          'relayedBy', 'isSharedBeacon', 'syncStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'msgId', 'userId', 'userName', 'category',
+          'details', 'latitude', 'longitude', 'hasCoordinates', 'gpsSource',
+          'msgTimestamp', 'signature', 'transport', 'relayHops',
+          'relayedBy', 'isSharedBeacon', 'syncStatus', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid
+        && isValidRecordId(data.msgId)
+        && data.msgId == msgId
+        && isValidDlId(data.userId)
+        && isValidString(data.userName, 1, 80)
+        && data.category is string && data.category in ['medical', 'trapped', 'food_water', 'rescue', 'safe']
+        && isValidString(data.details, 0, 320)
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && data.hasCoordinates is bool
+        && data.gpsSource is string && data.gpsSource in ['device_gps', 'simulated_gps', 'unavailable']
+        && isValidString(data.msgTimestamp, 1, 64)
+        && isValidString(data.signature, 1, 512)
+        && data.transport is string
+        && data.transport in ['local_queue', 'ble_sim', 'wifi_direct_sim', 'cloud_internet']
+        && data.relayHops is number && data.relayHops >= 0 && data.relayHops <= 32
+        && data.relayedBy is list
+        && data.relayedBy.size() <= 10
+        && (data.relayedBy.size() == 0 || (data.relayedBy[0] is string && data.relayedBy[0].size() <= 64))
+        && data.isSharedBeacon is bool
+        && isValidSyncStatus(data.syncStatus)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChargingProvider(data, providerId) {
+      return data.keys().hasAll([
+          'ownerUid', 'providerId', 'providerName', 'batteryPercent',
+          'shareBattery', 'status', 'connectors', 'locationLabel',
+          'latitude', 'longitude', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'providerId', 'providerName', 'batteryPercent',
+          'shareBattery', 'status', 'connectors', 'locationLabel',
+          'latitude', 'longitude', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid
+        && isValidDlId(data.providerId)
+        && data.providerId == providerId
+        && isValidString(data.providerName, 1, 80)
+        && data.batteryPercent is number && data.batteryPercent >= 0 && data.batteryPercent <= 100
+        && data.shareBattery is bool
+        && data.status is string && data.status in ['available', 'busy', 'offline']
+        && data.connectors is list
+        && data.connectors.size() <= 6
+        && (data.connectors.size() == 0 || (data.connectors[0] is string && data.connectors[0].size() <= 40))
+        && data.connectors.hasOnly([
+          'USB-C', 'USB-C PD', 'Lightning', 'Micro-USB',
+          'Power Bank', 'Reverse Wireless', 'Solar Pack'
+        ])
+        && isValidString(data.locationLabel, 1, 120)
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- 1. Private User Profile (Contains PII) ----------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update identity or wallet settings
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'userId', 'displayName', 'email', 'phone', 'communityRole',
+            'balance', 'offlineTxLimit', 'dailyOfflineLimit', 'dailyOfflineSpent',
+            'isChargingProvider', 'shareBatteryLevel', 'chargingStatus', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerified() && isValidId(userId) && isOwner(userId);
+
+      // ---------- 2. User Offline Transactions Subcollection (Master Gate) ----------
+      match /transactions/{txId} {
+        allow get: if isValidId(userId)
+          && isValidId(txId)
+          && isOwner(userId)
+          && existing().ownerUid == request.auth.uid
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow list: if isOwner(userId)
+          && resource.data.ownerUid == request.auth.uid
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(txId)
+          && isOwner(userId)
+          && isValidOfflineTransaction(incoming(), userId, txId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(txId)
+          && isOwner(userId)
+          && isValidOfflineTransaction(incoming(), userId, txId)
+          && existing().ownerUid == request.auth.uid
+          && existing().syncStatus != 'synced'
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().txId == existing().txId
+          && incoming().nonce == existing().nonce
+          && incoming().senderId == existing().senderId
+          && incoming().receiverId == existing().receiverId
+          && incoming().amount == existing().amount
+          && incoming().signature == existing().signature
+          && incoming().payloadHash == existing().payloadHash
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['syncStatus', 'updatedAt'])
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow delete: if false;
+      }
+
+      // ---------- 3. User Charging Requests Subcollection (Master Gate) ----------
+      match /chargingRequests/{requestId} {
+        allow get: if isValidId(userId)
+          && isValidId(requestId)
+          && isOwner(userId)
+          && existing().ownerUid == request.auth.uid
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow list: if isOwner(userId)
+          && resource.data.ownerUid == request.auth.uid
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(requestId)
+          && isOwner(userId)
+          && isValidChargingRequest(incoming(), userId, requestId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(requestId)
+          && isOwner(userId)
+          && isValidChargingRequest(incoming(), userId, requestId)
+          && existing().ownerUid == request.auth.uid
+          && !(existing().status in ['completed', 'rejected'])
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().requestId == existing().requestId
+          && incoming().requesterId == existing().requesterId
+          && incoming().providerId == existing().providerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Update request status or sync state
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'syncStatus', 'updatedAt'
+            ])
+          )
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow delete: if isVerified()
+          && isValidId(userId)
+          && isValidId(requestId)
+          && isOwner(userId)
+          && existing().ownerUid == request.auth.uid;
+      }
+    }
+
+    // ---------- 4. SOS Emergency Beacons (No PII) ----------
+    match /sosAlerts/{msgId} {
+      allow get: if isSignedIn()
+        && isValidId(msgId)
+        && (existing().ownerUid == request.auth.uid || existing().isSharedBeacon == true);
+
+      allow list: if isSignedIn()
+        && (resource.data.ownerUid == request.auth.uid || resource.data.isSharedBeacon == true);
+
+      allow create: if isVerified()
+        && isValidId(msgId)
+        && isValidSosAlert(incoming(), msgId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(msgId)
+        && isValidSosAlert(incoming(), msgId)
+        && existing().ownerUid == request.auth.uid
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().msgId == existing().msgId
+        && incoming().userId == existing().userId
+        && incoming().signature == existing().signature
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update relay metadata, sharing flag, or sync status
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'transport', 'relayHops', 'relayedBy', 'isSharedBeacon', 'syncStatus', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerified()
+        && isValidId(msgId)
+        && existing().ownerUid == request.auth.uid;
+    }
+
+    // ---------- 5. Community Charging Provider Directory (No PII) ----------
+    match /chargingProviders/{providerId} {
+      allow get: if isSignedIn()
+        && isValidId(providerId)
+        && (existing().ownerUid == request.auth.uid || existing().isPublic == true);
+
+      allow list: if isSignedIn() && resource.data.isPublic == true;
+
+      allow create: if isVerified()
+        && isValidId(providerId)
+        && isValidChargingProvider(incoming(), providerId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(providerId)
+        && isValidChargingProvider(incoming(), providerId)
+        && existing().ownerUid == request.auth.uid
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().providerId == existing().providerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update availability, battery sharing, connectors, or location
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'providerName', 'batteryPercent', 'shareBattery', 'status',
+            'connectors', 'locationLabel', 'latitude', 'longitude', 'isPublic', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerified()
+        && isValidId(providerId)
+        && existing().ownerUid == request.auth.uid;
+    }
+  }
+}
